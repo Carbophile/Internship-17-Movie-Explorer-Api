@@ -1,0 +1,33 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Movie {
+  id          Int        @id @default(autoincrement())
+  title       String
+  year        Int
+  rating      Float
+  description String
+  poster      String
+  genres      Genre[]    @relation("MovieGenres")
+  favorites   Favorite[]
+}
+
+model Genre {
+  id     Int     @id @default(autoincrement())
+  name   String  @unique
+  movies Movie[] @relation("MovieGenres")
+}
+
+model Favorite {
+  id      Int   @id @default(autoincrement())
+  movieId Int   @unique
+  movie   Movie @relation(fields: [movieId], references: [id])
+}
