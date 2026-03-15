@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Star, Calendar, ArrowRight, Heart } from 'lucide-react';
+import { Star, Calendar, Heart } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { favoriteService } from '../services/api';
 
