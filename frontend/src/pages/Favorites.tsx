@@ -1,17 +1,14 @@
-import { useMemo } from 'react';
-import { useFetchMovies } from '../hooks/useFetchMovies';
-import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useQuery } from '@tanstack/react-query';
+import { favoriteService } from '../services/api';
 import MovieCard from '../components/MovieCard';
 import { HeartOff, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function Favorites() {
-  const { data: movies, loading } = useFetchMovies();
-  const [favorites] = useLocalStorage<string[]>('favorites', []);
-
-  const favoriteMovies = useMemo(() => {
-    return movies.filter((movie) => favorites.includes(movie.id));
-  }, [movies, favorites]);
+  const { data: favorites = [], isLoading: loading } = useQuery({
+    queryKey: ['favorites'],
+    queryFn: favoriteService.getFavorites,
+  });
 
   if (loading) {
     return (
@@ -28,12 +25,12 @@ export default function Favorites() {
         <p className="text-neutral-400">Movies you've marked as your absolute favorites. Curate your perfect watchlist.</p>
       </div>
 
-      {favoriteMovies.length > 0 ? (
+      {favorites.length > 0 ? (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {favoriteMovies.map((movie) => (
+          {favorites.map((movie) => (
             <MovieCard 
               key={movie.id} 
-              movie={movie} 
+              movie={{...movie, genre: movie.genres.map(g => g.name)}} 
               isFavorite={true}
             />
           ))}

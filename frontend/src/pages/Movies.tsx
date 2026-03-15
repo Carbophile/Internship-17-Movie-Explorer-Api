@@ -1,15 +1,13 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Search, SlidersHorizontal, Loader2, Frown } from 'lucide-react';
-import { useFetchMovies } from '../hooks/useFetchMovies';
-import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useQuery } from '@tanstack/react-query';
+import { movieService, genreService, favoriteService } from '../services/api';
 import MovieCard from '../components/MovieCard';
 
 export default function Movies() {
-  const { data: movies, loading, error } = useFetchMovies();
-  const [favorites] = useLocalStorage<string[]>('favorites', []);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [sortBy, setSortBy] = useState<'title' | 'year' | 'rating'>('title');
+  const [sortBy, setSortBy] = useState<string>('title');
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -32,27 +30,28 @@ export default function Movies() {
     };
   }, [search]);
 
-  const genres = useMemo(() => {
-    const allGenres = movies.flatMap(m => m.genre);
-    return ['All', ...new Set(allGenres)].sort();
-  }, [movies]);
+  const { data: movies = [], isLoading: loadingMovies, isError: errorMovies } = useQuery({
+    queryKey: ['movies', debouncedSearch, sortBy, selectedGenre],
+    queryFn: () => movieService.getMovies(
+      debouncedSearch, 
+      sortBy, 
+      selectedGenre === 'All' ? undefined : selectedGenre
+    ),
+  });
 
-  const filteredAndSortedMovies = useMemo(() => {
-    return movies
-      .filter(movie => {
-        const matchesSearch = movie.title.toLowerCase().includes(debouncedSearch.toLowerCase());
-        const matchesGenre = selectedGenre === 'All' || movie.genre.includes(selectedGenre);
-        return matchesSearch && matchesGenre;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'title') return a.title.localeCompare(b.title);
-        if (sortBy === 'year') return b.year - a.year;
-        if (sortBy === 'rating') return b.rating - a.rating;
-        return 0;
-      });
-  }, [movies, debouncedSearch, sortBy, selectedGenre]);
+  const { data: genresData = [] } = useQuery({
+    queryKey: ['genres'],
+    queryFn: genreService.getGenres,
+  });
 
-  if (loading) {
+  const { data: favorites = [] } = useQuery({
+    queryKey: ['favorites'],
+    queryFn: favoriteService.getFavorites,
+  });
+
+  const genres = ['All', ...genresData.map(g => g.name)].sort();
+
+  if (loadingMovies) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center space-y-4">
         <Loader2 className="h-12 w-12 animate-spin text-rose-500" />
@@ -61,14 +60,14 @@ export default function Movies() {
     );
   }
 
-  if (error) {
+  if (errorMovies) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center space-y-4 text-center">
         <div className="rounded-full bg-red-500/10 p-6 text-red-500">
           <Frown className="h-16 w-16" />
         </div>
         <h2 className="text-2xl font-bold">Something went wrong</h2>
-        <p className="text-neutral-400">{error}</p>
+        <p className="text-neutral-400">Failed to fetch movies from the server.</p>
         <button 
           onClick={() => window.location.reload()}
           className="rounded-full bg-neutral-800 px-6 py-2 transition hover:bg-neutral-700"
@@ -108,7 +107,7 @@ export default function Movies() {
             </select>
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'title' | 'year' | 'rating')}
+              onChange={(e) => setSortBy(e.target.value)}
               className="rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-2 text-sm focus:border-rose-500/50 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
             >
               <option value="title">Title (A-Z)</option>
@@ -119,13 +118,13 @@ export default function Movies() {
         </div>
       </div>
 
-      {filteredAndSortedMovies.length > 0 ? (
+      {movies.length > 0 ? (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {filteredAndSortedMovies.map((movie) => (
+          {movies.map((movie) => (
             <MovieCard 
               key={movie.id} 
-              movie={movie} 
-              isFavorite={favorites.includes(movie.id)}
+              movie={{...movie, genre: movie.genres.map(g => g.name)}} 
+              isFavorite={favorites.some(f => f.id === movie.id)}
             />
           ))}
         </div>
@@ -135,7 +134,7 @@ export default function Movies() {
             <Search className="h-12 w-12" />
           </div>
           <h3 className="text-xl font-bold">No movies found</h3>
-          <p className="text-neutral-500">We couldn't find any results for "{debouncedSearch}" in {selectedGenre}.</p>
+          <p className="text-neutral-500">We couldn't find any results for your query.</p>
           <button 
             onClick={() => { setSearch(''); setSelectedGenre('All'); }}
             className="text-rose-500 font-semibold hover:underline"

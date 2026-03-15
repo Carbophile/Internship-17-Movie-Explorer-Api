@@ -1,6 +1,17 @@
 import { Link } from 'react-router-dom';
-import { Star, Calendar, ArrowRight } from 'lucide-react';
-import { Movie } from '../data/movies';
+import { Star, Calendar, ArrowRight, Heart } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { favoriteService } from '../services/api';
+
+export interface Movie {
+  id: number;
+  title: string;
+  year: number;
+  rating: number;
+  description: string;
+  poster: string;
+  genre: string[];
+}
 
 interface MovieCardProps {
   movie: Movie;
@@ -8,6 +19,24 @@ interface MovieCardProps {
 }
 
 export default function MovieCard({ movie, isFavorite }: MovieCardProps) {
+  const queryClient = useQueryClient();
+
+  const toggleFavorite = useMutation({
+    mutationFn: () => 
+      isFavorite 
+        ? favoriteService.removeFavorite(movie.id) 
+        : favoriteService.addFavorite(movie.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['favorites'] });
+    },
+  });
+
+  const handleFavoriteClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleFavorite.mutate();
+  };
+
   return (
     <Link
       to={`/movies/${movie.id}`}
@@ -15,18 +44,23 @@ export default function MovieCard({ movie, isFavorite }: MovieCardProps) {
         isFavorite ? 'border-rose-500/50' : 'border-neutral-800'
       }`}
     >
-      <div className="aspect-[2/3] w-full overflow-hidden bg-neutral-800">
+      <div className="aspect-[2/3] w-full overflow-hidden bg-neutral-800 relative">
         <img
           src={movie.poster}
           alt={movie.title}
           className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
           loading="lazy"
         />
-        {isFavorite && (
-          <div className="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg backdrop-blur-sm">
-            <Star className="h-4 w-4 fill-white" />
-          </div>
-        )}
+        <button
+          onClick={handleFavoriteClick}
+          className={`absolute top-3 right-3 flex h-10 w-10 items-center justify-center rounded-full transition-all active:scale-95 ${
+            isFavorite 
+              ? 'bg-rose-600 text-white shadow-lg' 
+              : 'bg-black/40 text-white backdrop-blur-md hover:bg-rose-600/80'
+          }`}
+        >
+          <Heart className={`h-5 w-5 ${isFavorite ? 'fill-white' : ''}`} />
+        </button>
       </div>
       <div className="p-4">
         <div className="mb-2 flex flex-wrap gap-1.5">
@@ -47,11 +81,6 @@ export default function MovieCard({ movie, isFavorite }: MovieCardProps) {
             <span className="font-bold">{movie.rating}</span>
           </div>
         </div>
-      </div>
-      <div className="absolute inset-0 flex items-center justify-center bg-rose-500/0 opacity-0 transition-all duration-300 group-hover:bg-rose-500/10 group-hover:opacity-100">
-        <span className="translate-y-4 rounded-full bg-rose-600 p-3 text-white shadow-xl transition-transform duration-300 group-hover:translate-y-0">
-          <ArrowRight className="h-6 w-6" />
-        </span>
       </div>
     </Link>
   );

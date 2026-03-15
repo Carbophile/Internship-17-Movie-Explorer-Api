@@ -1,26 +1,35 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Star, Clock, Calendar, Heart, Share2 } from 'lucide-react';
-import { useFetchMovies } from '../hooks/useFetchMovies';
-import { useLocalStorage } from '../hooks/useLocalStorage';
-import { Loader2 } from 'lucide-react';
+import { ChevronLeft, Star, Clock, Calendar, Heart, Share2, Loader2 } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { movieService, favoriteService } from '../services/api';
 
 export default function MovieDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: movies, loading } = useFetchMovies();
-  const [favorites, setFavorites] = useLocalStorage<string[]>('favorites', []);
+  const queryClient = useQueryClient();
 
-  const movie = movies.find((m) => m.id === id);
-  const isFavorite = favorites.includes(id || '');
+  const { data: movie, isLoading: loading } = useQuery({
+    queryKey: ['movie', id],
+    queryFn: () => movieService.getMovie(Number(id)),
+    enabled: !!id,
+  });
 
-  const toggleFavorite = () => {
-    if (!id) return;
-    if (isFavorite) {
-      setFavorites(favorites.filter((favId) => favId !== id));
-    } else {
-      setFavorites([...favorites, id]);
-    }
-  };
+  const { data: favorites = [] } = useQuery({
+    queryKey: ['favorites'],
+    queryFn: favoriteService.getFavorites,
+  });
+
+  const isFavorite = favorites.some((f) => f.id === Number(id));
+
+  const toggleFavorite = useMutation({
+    mutationFn: () => 
+      isFavorite 
+        ? favoriteService.removeFavorite(Number(id)) 
+        : favoriteService.addFavorite(Number(id)),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['favorites'] });
+    },
+  });
 
   const handleShare = async () => {
     if (!movie) return;
@@ -76,7 +85,7 @@ export default function MovieDetail() {
           <div className="sticky top-24 overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900 shadow-2xl">
             <img src={movie.poster} alt={movie.title} className="w-full object-cover" />
             <button
-              onClick={toggleFavorite}
+              onClick={() => toggleFavorite.mutate()}
               className={`absolute top-4 right-4 flex h-12 w-12 items-center justify-center rounded-full backdrop-blur-md transition-all active:scale-90 ${
                 isFavorite 
                   ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/40' 
@@ -91,9 +100,9 @@ export default function MovieDetail() {
         <div className="lg:col-span-8 space-y-8">
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              {movie.genre.map((g) => (
-                <span key={g} className="rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-1 text-xs font-bold uppercase tracking-widest text-rose-500">
-                  {g}
+              {movie.genres.map((g) => (
+                <span key={g.id} className="rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-1 text-xs font-bold uppercase tracking-widest text-rose-500">
+                  {g.name}
                 </span>
               ))}
             </div>
@@ -124,7 +133,7 @@ export default function MovieDetail() {
 
           <div className="flex flex-wrap gap-4 pt-4">
             <button 
-              onClick={toggleFavorite}
+              onClick={() => toggleFavorite.mutate()}
               className={`flex items-center gap-2 rounded-2xl px-8 py-4 font-bold transition active:scale-95 ${
                 isFavorite 
                   ? 'bg-neutral-800 text-white hover:bg-neutral-700' 
